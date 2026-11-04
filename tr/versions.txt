@@ -1,0 +1,17 @@
+Amplified 2015 { AMP }
+Amplified classic edition 1987 { AMPC }
+American standard version 1901 { ASV }
+Biblia habari njema 2001 { BHN }
+Easy english 2005 { EE }
+Easy to read version 2005 { ERV}
+King James version 1769 { KJV }
+The message 2002 { MSG }
+Neno { NENO } 2014
+New international version  1984 /  2011 { NIV }
+New king James version 1982 { NKJV }
+New living translation 2015 { NLT }
+Swahili union version 1997 {SUV }
+The living bible 1971 {TLB }
+The passion translation 2023 {TPT }
+young's literal translation 1898 { YLT }
+{ TKU } 

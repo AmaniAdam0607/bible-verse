@@ -1,0 +1,23 @@
+{
+  "21st Century KJV.xml": {
+    "abbr": "KJ21",
+    "name": "21st Century King James Version (1994)"
+  },
+  "Easy to Read Revised Version (2005).xml": {
+    "abbr": "ERV"
+  },
+  "English Standard Version (2001).xml": {
+    "abbr": "ESV"
+  },
+  "New International Version (1984) (US).xml": {
+    "abbr": "NIV",
+    "name": "New International Version (1984)"
+  },
+  "New King James Version (1982).xml": {
+    "abbr": "NKJV"
+  },
+  "SwahiliSUVBible.xml": {
+    "abbr": "SUV",
+    "name": "Swahili Union Version (1997)"
+  }
+}
