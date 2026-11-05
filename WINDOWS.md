@@ -220,10 +220,124 @@ Or double-click the `.msi`.
 - The installer is **unsigned**, so SmartScreen will warn:
   click **More info → Run anyway**.
 - The app is installed as `anotes`; launch it from the Start menu.
+- **Sharing the installer with someone else?** Don't just drag the `.msi` into
+  their profile — see [section 6](#6-handing-the-installer-to-another-pc-or-user)
+  first, or they may get "Access is denied".
 
 ---
 
-## 6. Screens (projector + browser display)
+## 6. Handing the installer to another PC or user
+
+An `.msi` is a normal file, so it carries **NTFS permissions** and a
+**"downloaded from the internet" marker** with it. When you move it into
+another user's folder (or copy it between PCs via USB, a ZIP or a network
+share), the new user may not be allowed to read it — and because the Windows
+Installer service actually runs as **SYSTEM**, a file locked down to one user
+profile can be unreadable to the installer too. `msiexec` then fails before the
+installer window ever appears (usually **error 1619, 1620 or 1625**).
+
+The reliable way to pass the installer around is to copy it into a folder every
+local user can read, and clear the download marker. Run this **once** on the PC
+that will install it:
+
+```powershell
+# 1. Where the installer is right now (adjust: build output, USB stick, Downloads…)
+$msi = "src-tauri\target\release\bundle\msi\anotes_0.1.0_x64_en-US.msi"
+
+# 2. Copy it to a public folder — a fresh copy inherits clean permissions
+$dest = "C:\Users\Public\Downloads\anotes_0.1.0_x64_en-US.msi"
+New-Item -ItemType Directory -Force (Split-Path $dest) | Out-Null
+Copy-Item $msi $dest -Force
+
+# 3. Remove the "downloaded from the internet" block
+Unblock-File $dest
+
+# 4. Let every local user read and run it
+icacls $dest /inheritance:e
+icacls $dest /grant "BUILTIN\Users:(RX)"
+
+# 5. Drop read-only (USB sticks, CDs, files copied from a Mac)
+attrib -R $dest
+```
+
+Then install **from that copy**, with a log in case anything fails:
+
+```powershell
+msiexec /i "C:\Users\Public\Downloads\anotes_0.1.0_x64_en-US.msi" /l*v "$env:TEMP\anotes-install.log"
+```
+
+> Run the block **as the user who will use the app**, not only as the admin who
+> built it — a file copied into `C:\Users\Public` is readable by everyone, so
+> either account can then install it.
+
+If the install fails, open the log and search for `Return value 3`:
+
+```powershell
+notepad "$env:TEMP\anotes-install.log"
+```
+
+### If the file is already inside another user's profile
+
+Run **PowerShell as Administrator**, then either grant read access:
+
+```powershell
+icacls "C:\Users\OtherUser\Downloads\anotes_0.1.0_x64_en-US.msi" /grant "BUILTIN\Users:(RX)"
+```
+
+…or take ownership first if that is refused:
+
+```powershell
+$f = "C:\Users\OtherUser\Downloads\anotes_0.1.0_x64_en-US.msi"
+takeown /f $f /a
+icacls $f /grant "BUILTIN\Users:(RX)"
+```
+
+Copying the file out to `C:\Users\Public\Downloads` (step 2 above) while signed
+in as that user achieves the same thing with fewer surprises.
+
+### Check what is actually blocking it
+
+```powershell
+# Current permissions
+icacls "C:\Users\Public\Downloads\anotes_0.1.0_x64_en-US.msi"
+
+# Is it marked as downloaded from the internet?
+Get-Item "C:\Users\Public\Downloads\anotes_0.1.0_x64_en-US.msi" `
+  -Stream Zone.Identifier -ErrorAction SilentlyContinue
+
+# Is the copy intact? Compare this hash on both PCs
+Get-FileHash "C:\Users\Public\Downloads\anotes_0.1.0_x64_en-US.msi" -Algorithm SHA256
+
+# Is the installer signed? (NotSigned is expected for this app)
+Get-AuthenticodeSignature "C:\Users\Public\Downloads\anotes_0.1.0_x64_en-US.msi"
+```
+
+### Rules of thumb
+
+- **Never install from inside a ZIP** — extract it first. `msiexec` needs a
+  real, readable file path.
+- A **network share** or **OneDrive placeholder** can fail the same way; copy the
+  file to a local disk first (`C:\Temp` or `C:\Users\Public\Downloads`).
+- Keep the path short and ASCII. Long paths or names with unusual characters
+  cause errors 1619/1620.
+- Installing **as Administrator** avoids most privilege errors (1314) and the
+  "installed for another user" kind of failure.
+
+### Common `msiexec` error codes
+
+| Code | Meaning | Fix |
+|---|---|---|
+| 1603 | Fatal error during installation | Read the `/l*v` log (`Return value 3`); uninstall any older `anotes` first |
+| 1619 | This installation package could not be opened | No read access — copy to `C:\Users\Public\Downloads`, then `icacls` |
+| 1620 | This installation package could not be opened | Incomplete or corrupt copy — re-copy and compare `Get-FileHash` |
+| 1625 | Installation forbidden by system policy | File is blocked/restricted — `Unblock-File`, reset ACLs, or check Group Policy |
+| 1314 | Required privilege not held | Run the installer from an **Administrator** PowerShell |
+| 2502 / 2503 | Install failed when started by double-click | Run `msiexec /i "…"` from an **elevated** PowerShell |
+| 1601 | Windows Installer service unavailable | `net start msiserver` (Administrator) |
+
+---
+
+## 7. Screens (projector + browser display)
 
 ### Wired / HDMI projector
 
@@ -276,6 +390,8 @@ Some guest Wi‑Fi networks isolate clients; use the normal church network.
 | Port 8722 already in use | The app automatically tries 8723–8731; Config shows the real port |
 | Projector window stays black | Open **Config → Screens** and switch that monitor on — all screens start off |
 | Projector window opens on the wrong screen | Check `Win + P` is set to **Extend**, then toggle the switch again |
+| MSI says “could not be opened” / `Access is denied` (1619, 1620, 1625) | Permissions came along with the file — see [section 6](#6-handing-the-installer-to-another-pc-or-user) |
+| Install fails with 2502 / 2503 | Run `msiexec` from an **elevated** PowerShell (section 6) |
 | SmartScreen warning | Expected for an unsigned installer; see signing below |
 
 ---
