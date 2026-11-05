@@ -24,7 +24,6 @@ use templates::{blank_user_template, builtin_templates, Template, TemplatesFile,
 // ── Constants ────────────────────────────────────────────────────────────
 
 const CONTROLLER_LABEL: &str = "main";
-const DISPLAY_LABEL: &str = "display-1";
 const EVT_DISPLAYS_CHANGED: &str = "controller:displays-changed";
 const EVT_TEMPLATES_CHANGED: &str = "controller:templates-changed";
 const EVT_SETTINGS_CHANGED: &str = "controller:settings-changed";
@@ -39,30 +38,53 @@ const EVT_ASSETS_CHANGED: &str = "assets-changed";
 
 // ── IPC shapes ───────────────────────────────────────────────────────────
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MonitorInfo {
+    /// OS display id — stable while the monitor stays connected.
+    id: String,
     name: String,
     width: u32,
     height: u32,
     x: i32,
     y: i32,
+    scale_factor: f64,
     is_primary: bool,
     is_builtin: bool,
+    /// A display window is already showing on this monitor.
+    open: bool,
 }
 
-impl From<DisplayInfo> for MonitorInfo {
-    fn from(d: DisplayInfo) -> Self {
-        MonitorInfo {
-            name: d.friendly_name,
-            width: d.width,
-            height: d.height,
-            x: d.x,
-            y: d.y,
-            is_primary: d.is_primary,
-            is_builtin: d.is_builtin,
-        }
+fn monitor_name(d: &DisplayInfo) -> String {
+    let friendly = d.friendly_name.trim();
+    if !friendly.is_empty() {
+        return friendly.to_string();
     }
+    let name = d.name.trim();
+    if !name.is_empty() {
+        return name.to_string();
+    }
+    format!("Display {}", d.id)
+}
+
+fn monitor_info(d: &DisplayInfo, open: bool) -> MonitorInfo {
+    MonitorInfo {
+        id: d.id.to_string(),
+        name: monitor_name(d),
+        width: d.width,
+        height: d.height,
+        x: d.x,
+        y: d.y,
+        scale_factor: d.scale_factor as f64,
+        is_primary: d.is_primary,
+        is_builtin: d.is_builtin,
+        open,
+    }
+}
+
+/// One display window per monitor, named after the monitor it shows on.
+fn display_label(monitor_id: &str) -> String {
+    format!("display-{monitor_id}")
 }
 
 #[derive(Clone, Serialize)]
@@ -70,6 +92,8 @@ impl From<DisplayInfo> for MonitorInfo {
 struct DisplayInfoOut {
     label: String,
     mode: DisplayMode,
+    /// Which monitor this window was opened on (None if unknown).
+    monitor: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -82,6 +106,8 @@ struct TemplatesBundle {
 // ── State ────────────────────────────────────────────────────────────────
 
 struct DisplayRecord {
+    monitor_id: String,
+    monitor_name: String,
     mode: DisplayMode,
 }
 
@@ -139,6 +165,7 @@ impl AppState {
             .map(|(label, rec)| DisplayInfoOut {
                 label: label.clone(),
                 mode: rec.mode,
+                monitor: (!rec.monitor_name.is_empty()).then(|| rec.monitor_name.clone()),
             })
             .collect();
         list.sort_by(|a, b| a.label.cmp(&b.label));
@@ -351,31 +378,70 @@ fn emit_settings_to_displays(app: &AppHandle, state: &State<'_, Mutex<AppState>>
 
 // ── Monitor enumeration ──────────────────────────────────────────────────
 
+fn monitor_list(state: &State<'_, Mutex<AppState>>) -> Result<Vec<MonitorInfo>, String> {
+    let open: Vec<String> = match state.lock() {
+        Ok(guard) => guard
+            .displays
+            .values()
+            .map(|rec| rec.monitor_id.clone())
+            .collect(),
+        Err(_) => Vec::new(),
+    };
+    let displays = DisplayInfo::all().map_err(|e| format!("display enumeration failed: {e}"))?;
+    Ok(displays
+        .iter()
+        .map(|d| {
+            let id = d.id.to_string();
+            monitor_info(d, open.iter().any(|open_id| *open_id == id))
+        })
+        .collect())
+}
+
 #[tauri::command]
-fn get_available_displays() -> Result<Vec<MonitorInfo>, String> {
-    DisplayInfo::all()
-        .map(|ds| ds.into_iter().map(MonitorInfo::from).collect())
-        .map_err(|e| format!("display enumeration failed: {e}"))
+fn get_available_displays(state: State<'_, Mutex<AppState>>) -> Result<Vec<MonitorInfo>, String> {
+    monitor_list(&state)
 }
 
 // ── Display window management ────────────────────────────────────────────
 
+/// Open or close the display window on one monitor.
+///
+/// Nothing is shown until the operator explicitly enables a screen, and every
+/// monitor — including the built-in one — is switched off by default.
+/// Returns the fresh monitor list so the UI can re-render immediately.
 #[tauri::command]
-fn create_window(app: AppHandle, state: State<'_, Mutex<AppState>>) -> Result<String, String> {
-    if app.get_webview_window(DISPLAY_LABEL).is_some() {
-        return Ok(format!("{DISPLAY_LABEL} already exists"));
+fn set_monitor_display(
+    app: AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    web: State<'_, WebDisplay>,
+    monitor_id: String,
+    enabled: bool,
+) -> Result<Vec<MonitorInfo>, String> {
+    let label = display_label(&monitor_id);
+
+    if !enabled {
+        // Drop the record first so the returned snapshot never says "open"
+        // for a window that is already on its way out.
+        if let Ok(mut guard) = state.lock() {
+            guard.displays.remove(&label);
+        }
+        if let Some(window) = app.get_webview_window(&label) {
+            window.close().map_err(|e| e.to_string())?;
+        }
+        broadcast_displays(&app, &state);
+        return monitor_list(&state);
+    }
+
+    if app.get_webview_window(&label).is_some() {
+        return monitor_list(&state);
     }
 
     let displays = DisplayInfo::all().map_err(|e| format!("display enumeration failed: {e}"))?;
-
     let target = displays
         .iter()
-        .find(|d| !d.is_primary && !d.is_builtin)
-        .or_else(|| displays.iter().find(|d| !d.is_primary))
-        .or_else(|| displays.iter().find(|d| !d.is_builtin))
-        .or_else(|| displays.first())
-        .ok_or_else(|| "no displays reported by OS".to_string())?
-        .clone();
+        .find(|d| d.id.to_string() == monitor_id)
+        .cloned()
+        .ok_or_else(|| format!("monitor {monitor_id} is no longer connected"))?;
 
     let (default_mode, always_on_top) = {
         let guard = state
@@ -384,30 +450,52 @@ fn create_window(app: AppHandle, state: State<'_, Mutex<AppState>>) -> Result<St
         (guard.settings.default_mode, guard.settings.always_on_top)
     };
 
-    let window = WebviewWindowBuilder::new(
-        &app,
-        DISPLAY_LABEL,
-        tauri::WebviewUrl::App("index.html".into()),
-    )
-    .title("BibleShow — Display")
-    .decorations(false)
-    .minimizable(false)
-    .maximizable(false)
-    .position(target.x as f64, target.y as f64)
-    .inner_size(target.width as f64, target.height as f64)
-    .fullscreen(true)
-    .always_on_top(always_on_top)
-    .build()
-    .map_err(|e| e.to_string())?;
+    // The LAN display page is a self-contained document served by the app, so
+    // the window does not depend on the SvelteKit bundle loading correctly in
+    // a packaged build — and it renders exactly like a browser display.
+    let url = if web.error.is_none() {
+        let raw = format!("http://127.0.0.1:{}/", web.port);
+        tauri::WebviewUrl::External(
+            raw.parse::<tauri::Url>()
+                .map_err(|e| format!("bad display url: {e}"))?,
+        )
+    } else {
+        // No server: fall back to the bundled frontend.
+        tauri::WebviewUrl::App("index.html".into())
+    };
 
-    let label = DISPLAY_LABEL.to_string();
+    let window = WebviewWindowBuilder::new(&app, &label, url)
+        .title(format!("anotes — {}", monitor_name(&target)))
+        .decorations(false)
+        .resizable(false)
+        .minimizable(false)
+        .maximizable(false)
+        .skip_taskbar(true)
+        .always_on_top(always_on_top)
+        .visible(false)
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    // `display-info` reports physical pixels while Tauri's builder sizes are
+    // logical; placing in physical space lands on the right monitor even when
+    // Windows uses per-monitor scaling.
+    let _ = window.set_position(tauri::PhysicalPosition::new(target.x, target.y));
+    let _ = window.set_size(tauri::PhysicalSize::new(target.width, target.height));
+    let _ = window.show();
+    let _ = window.set_fullscreen(true);
+
     {
         let mut guard = state
             .lock()
             .map_err(|_| "state lock poisoned".to_string())?;
-        guard
-            .displays
-            .insert(label.clone(), DisplayRecord { mode: default_mode });
+        guard.displays.insert(
+            label.clone(),
+            DisplayRecord {
+                monitor_id: monitor_id.clone(),
+                monitor_name: monitor_name(&target),
+                mode: default_mode,
+            },
+        );
     }
 
     broadcast_displays(&app, &state);
@@ -432,17 +520,27 @@ fn create_window(app: AppHandle, state: State<'_, Mutex<AppState>>) -> Result<St
             let _ = app_for_event.emit_to(CONTROLLER_LABEL, EVT_DISPLAYS_CHANGED, list);
         }
     });
-    Ok(label)
+
+    monitor_list(&state)
 }
 
 #[tauri::command]
-fn close_window(app: AppHandle, label: String) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window(&label) {
-        window.close().map_err(|e| e.to_string())?;
-        Ok(())
-    } else {
-        Err(format!("display `{label}` not found"))
+fn close_window(
+    app: AppHandle,
+    state: State<'_, Mutex<AppState>>,
+    label: String,
+) -> Result<(), String> {
+    let Some(window) = app.get_webview_window(&label) else {
+        return Err(format!("display `{label}` not found"));
+    };
+    // Forget it before closing so the controller's refresh never reports a
+    // window that is already on its way out.
+    if let Ok(mut guard) = state.lock() {
+        guard.displays.remove(&label);
     }
+    window.close().map_err(|e| e.to_string())?;
+    broadcast_displays(&app, &state);
+    Ok(())
 }
 
 #[tauri::command]
@@ -1352,6 +1450,10 @@ fn install_bundled_bible(app: &AppHandle, target: &Path) -> bool {
         return false;
     }
     let Some(source) = bundled_bible_path(app) else {
+        eprintln!(
+            "[bible] no bundled database found; {} will fall back to seed data",
+            target.display()
+        );
         return false;
     };
     match copy_database(&source, target) {
@@ -1430,7 +1532,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_available_displays,
-            create_window,
+            set_monitor_display,
             close_window,
             list_displays,
             web_display_info,

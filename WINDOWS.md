@@ -97,6 +97,16 @@ MSI** as a Tauri resource:
 src-tauri\resources\bibles.sqlite
 ```
 
+Before building, confirm that file is present (it is part of the project, not
+generated):
+
+```powershell
+dir src-tauri\resources\bibles.sqlite
+```
+
+If it is missing, copy it from a machine that already has it — everything else
+is automatic.
+
 On **first launch** the app copies it to the per-user data folder:
 
 ```
@@ -213,15 +223,34 @@ Or double-click the `.msi`.
 
 ---
 
-## 6. LAN browser display (optional)
+## 6. Screens (projector + browser display)
 
-The app runs a small web server on port **8722** so phones/tablets/TVs can act
-as displays.
+### Wired / HDMI projector
+
+1. Connect the projector and set Windows to **Extend** these displays
+   (`Win + P → Extend`).
+2. In the app open **Config → Screens**. Every detected screen is listed with a
+   switch, including the laptop's built-in display, and **all are off by
+   default**.
+3. Switch on the screen that should show verses. A borderless, always-on-top
+   window opens full screen on exactly that monitor. Switch it off (or press
+   **Close**) to hide it again.
+
+Verses are sent to every switched-on screen, so you can also run the built-in
+screen as a confidence monitor for the operator.
+
+### Phone / tablet / TV over the network
+
+The app runs a small web server on port **8722** so other devices on the same
+network can act as displays.
 
 1. When Windows Firewall asks, allow access on **Private networks**.
-2. In the app open **Config → Display windows → Browser display**.
+2. In the app open **Config → Screens → Browser display**.
 3. Open the shown URL (e.g. `http://192.168.1.42:8722`) on any device on the
    same network.
+
+Browser displays render the same page as the projector windows, so they always
+match.
 
 If the URL is not reachable, check the PC's IPv4 address for the church LAN:
 
@@ -245,6 +274,8 @@ Some guest Wi‑Fi networks isolate clients; use the normal church network.
 | “A newer version is already installed” | Uninstall the old `anotes` from **Settings → Apps** first |
 | Path too long / strange file errors | Clone to a short path like `C:\src\anotes`, and run `git config --system core.longpaths true` |
 | Port 8722 already in use | The app automatically tries 8723–8731; Config shows the real port |
+| Projector window stays black | Open **Config → Screens** and switch that monitor on — all screens start off |
+| Projector window opens on the wrong screen | Check `Win + P` is set to **Extend**, then toggle the switch again |
 | SmartScreen warning | Expected for an unsigned installer; see signing below |
 
 ---

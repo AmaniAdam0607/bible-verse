@@ -20,7 +20,7 @@
     onLiveChange,
     onSave,
     onReset,
-    onOpenDisplay,
+    onToggleMonitor,
     onCloseDisplay,
     onApplyDefaults,
     blanked = false,
@@ -90,6 +90,51 @@
   // Ctrl+P: a dismissable cheat-sheet of every book and its short code.
   let guideOpen = $state(false);
   let guide = $state([]);
+  // Ctrl+Shift+P: every keyboard command the app listens for.
+  let commandsOpen = $state(false);
+
+  // The palette prints the platform's real modifier; handlers accept both.
+  const isMac =
+    typeof navigator !== "undefined" &&
+    /mac/i.test(navigator.platform || navigator.userAgent);
+  const MOD = isMac ? "⌘" : "Ctrl";
+  const COMMANDS = [
+    {
+      title: "Live",
+      items: [{ keys: ["Enter"], desc: "Take the preview live" }],
+    },
+    {
+      title: "Go to",
+      items: [
+        { keys: [MOD, "S"], desc: "Back to the search box" },
+        { keys: [MOD, "A"], desc: "Translations selector" },
+        { keys: [MOD, "T"], desc: "History of what went live" },
+        { keys: [MOD, "P"], desc: "Book short names" },
+        { keys: [MOD, "Shift", "P"], desc: "This list of commands" },
+      ],
+    },
+    {
+      title: "Verse stepping",
+      items: [
+        { keys: [MOD, "F"], desc: "Next verse in the preview" },
+        { keys: [MOD, "B"], desc: "Previous verse in the preview" },
+      ],
+    },
+    {
+      title: "Search",
+      items: [
+        { keys: ["Enter"], desc: "Jump to the typed reference" },
+        { keys: [MOD, "D"], desc: "Clear the search field" },
+      ],
+    },
+    {
+      title: "Back",
+      items: [
+        { keys: ["Esc"], desc: "Close a dialog, or go back one step" },
+        { keys: ["Backspace"], desc: "Go back one step while browsing" },
+      ],
+    },
+  ];
   // Two-step "Clear history" so a stray click can't wipe it.
   let clearArmed = $state(false);
   let clearTimer;
@@ -305,10 +350,27 @@
     }
 
     const onKey = (e) => {
-      // Escape closes the cheat-sheet before anything else.
+      // Escape closes whichever cheat-sheet is open before anything else.
+      if (commandsOpen && e.key === "Escape") {
+        e.preventDefault();
+        commandsOpen = false;
+        return;
+      }
       if (guideOpen && e.key === "Escape") {
         e.preventDefault();
         guideOpen = false;
+        return;
+      }
+      // Ctrl/Cmd+Shift+P lists every keyboard command.
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        !e.altKey &&
+        e.shiftKey &&
+        e.key.toLowerCase() === "p"
+      ) {
+        e.preventDefault();
+        commandsOpen = !commandsOpen;
+        if (commandsOpen) guideOpen = false;
         return;
       }
       // Ctrl/Cmd+P toggles the book short-name cheat-sheet.
@@ -320,6 +382,7 @@
       ) {
         e.preventDefault();
         guideOpen = !guideOpen;
+        if (guideOpen) commandsOpen = false;
         return;
       }
       // Ctrl/Cmd+S brings the search box back without losing the selection.
@@ -822,7 +885,7 @@
         onLiveChange={onLiveChange}
         onSave={onSave}
         onReset={onReset}
-        onOpenDisplay={onOpenDisplay}
+        onToggleMonitor={onToggleMonitor}
         onCloseDisplay={onCloseDisplay}
         {blanked}
         {frozen}
@@ -995,6 +1058,57 @@
     {/key}
     {/if}
   </div>
+
+  {#if commandsOpen}
+    <div class="guide-layer">
+      <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+      <div
+        class="guide-backdrop"
+        role="presentation"
+        onclick={() => (commandsOpen = false)}
+      ></div>
+      <div class="guide" role="dialog" aria-modal="true" aria-label="Keyboard commands">
+        <header>
+          <div>
+            <h2>Keyboard commands</h2>
+            <p>
+              Press <code>Esc</code> to dismiss · <code>{MOD}+P</code> lists book
+              short names
+            </p>
+          </div>
+          <button
+            class="guide-close"
+            onclick={() => (commandsOpen = false)}
+            title="Close (Esc)"
+            aria-label="Close"
+          >×</button>
+        </header>
+        <div class="guide-body commands-body">
+          {#each COMMANDS as group (group.title)}
+            <section>
+              <h3>{group.title}</h3>
+              <ul class="cmd-list">
+                {#each group.items as item (item.desc)}
+                  <li class="cmd">
+                    <span class="cmd-desc">{item.desc}</span>
+                    <span class="keys">
+                      {#each item.keys as key (key)}
+                        <kbd>{key}</kbd>
+                      {/each}
+                    </span>
+                  </li>
+                {/each}
+              </ul>
+            </section>
+          {/each}
+          <p class="cmd-note">
+            <code>Enter</code> only takes the preview live while shortcuts are
+            enabled in <strong>Config → Behavior</strong>.
+          </p>
+        </div>
+      </div>
+    </div>
+  {/if}
 
   {#if guideOpen}
     <div class="guide-layer">
@@ -1545,6 +1659,54 @@
   .guide-body .short {
     color: #6b7280;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
+  /* ── Ctrl+Shift+P command palette ── */
+  .guide-body .cmd-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .guide-body .cmd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 7px 0;
+    border-bottom: 1px solid #f3f4f6;
+    font-size: 12px;
+    color: #374151;
+  }
+  .guide-body .cmd:last-child { border-bottom: 0; }
+  .cmd-desc { min-width: 0; }
+  .keys {
+    display: inline-flex;
+    flex: none;
+    gap: 4px;
+  }
+  .keys kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px;
+    line-height: 1;
+    padding: 4px 6px;
+    border: 1px solid #e5e7eb;
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    background: #f9fafb;
+    color: #111827;
+    white-space: nowrap;
+  }
+  .cmd-note {
+    margin: 0;
+    font-size: 11px;
+    color: #9ca3af;
+  }
+  .cmd-note code {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: #f3f4f6;
+    color: #374151;
   }
 
   /* ── history of passages sent live ── */

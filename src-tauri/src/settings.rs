@@ -11,7 +11,6 @@ pub struct AppSettings {
     pub show_branding: bool,
 
     // ── startup ──
-    pub auto_open_display: bool,
     pub always_on_top: bool,
 
     // ── defaults ──
@@ -41,7 +40,6 @@ impl Default for AppSettings {
             idle_message: "Karibu tusome Neno la Bwana".into(),
             show_branding: true,
 
-            auto_open_display: true,
             always_on_top: true,
 
             default_mode: DisplayMode::Parallel,

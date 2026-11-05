@@ -49,6 +49,9 @@
         unlisteners.push(
           await listen("controller:displays-changed", (e) => {
             displays = e.payload;
+            // Keep the per-screen switches in step with reality (a window may
+            // have been closed from the OS).
+            api.listMonitors().then((list) => (monitors = list)).catch(() => {});
           })
         );
         unlisteners.push(
@@ -91,9 +94,6 @@
         assets = ast;
         coverage = cov;
 
-        if (s.autoOpenDisplay) {
-          await api.createDisplay();
-        }
         current = await api.getCurrentVerse().catch(() => null);
         const list = await api.listDisplays().catch(() => []);
         if (list[0]?.mode) selectedMode = list[0].mode;
@@ -344,9 +344,11 @@
     }
   }
 
-  async function handleOpenDisplay() {
+  // Every screen starts switched off; the operator picks where verses show.
+  async function handleToggleMonitor(monitorId, enabled) {
     try {
-      await api.createDisplay();
+      monitors = await api.setMonitorDisplay(monitorId, enabled);
+      displays = await api.listDisplays();
       error = "";
     } catch (e) {
       error = String(e);
@@ -356,6 +358,9 @@
   async function handleCloseDisplay(label) {
     try {
       await api.closeDisplay(label);
+      const list = await api.listMonitors();
+      monitors = list;
+      displays = await api.listDisplays();
       error = "";
     } catch (e) {
       error = String(e);
@@ -384,7 +389,7 @@
         onLiveChange={handleLiveSettingsChange}
         onSave={handleSaveSettings}
         onReset={handleResetSettings}
-        onOpenDisplay={handleOpenDisplay}
+        onToggleMonitor={handleToggleMonitor}
         onCloseDisplay={handleCloseDisplay}
         {blanked}
         {frozen}

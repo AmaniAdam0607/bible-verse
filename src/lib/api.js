@@ -3,7 +3,9 @@ import { invoke } from "@tauri-apps/api/core";
 export const api = {
   // ── monitors & windows ──────────────────────────────────────────
   listMonitors: () => invoke("get_available_displays"),
-  createDisplay: () => invoke("create_window"),
+  // Turn the display window on/off for ONE monitor; returns the fresh list.
+  setMonitorDisplay: (monitorId, enabled) =>
+    invoke("set_monitor_display", { monitorId, enabled }),
   closeDisplay: (label) => invoke("close_window", { label }),
   listDisplays: () => invoke("list_displays"),
   webDisplayInfo: () => invoke("web_display_info"),

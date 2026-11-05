@@ -12,7 +12,7 @@
     translations = [],
     coverage = [],
     onApplyDefaults,
-    onOpenDisplay,
+    onToggleMonitor,
     onCloseDisplay,
     // runtime controls, surfaced here so the preview rail stays clean
     blanked = false,
@@ -81,7 +81,7 @@
     { id: "mode", title: "Display mode", desc: "How multiple translations are arranged on screen." },
     { id: "versions", title: "Default versions", desc: "Shown automatically for Old and New Testament references." },
     { id: "visible", title: "Visible versions", desc: "Which downloaded versions appear in the selector." },
-    { id: "displays", title: "Display windows", desc: "Open or close windows and see detected monitors." },
+    { id: "displays", title: "Screens", desc: "Choose which detected screens show verses. All are off by default." },
     { id: "bible", title: "Bible data", desc: "Where verse text is coming from." },
     { id: "identity", title: "Identity", desc: "Shown on the display window when no verse is on screen." },
     { id: "startup", title: "Startup", desc: "How the app behaves when it launches." },
@@ -117,7 +117,7 @@
           ? `${storeInfo.translations} translations`
           : "Seed data only";
       case "identity": return draft.churchName?.trim() || "Not set";
-      case "startup": return draft.autoOpenDisplay ? "Auto-open on launch" : "Manual";
+      case "startup": return draft.alwaysOnTop ? "Always on top" : "Normal windows";
       case "defaults": return draft.defaultMode ?? "";
       case "behavior": return draft.keyboardShortcuts ? "Shortcuts on" : "Shortcuts off";
       default: return "";
@@ -407,19 +407,15 @@
             <label class="check">
               <input
                 type="checkbox"
-                checked={draft.autoOpenDisplay}
-                onchange={(e) => touch({ autoOpenDisplay: e.currentTarget.checked })}
-              />
-              <span>Open a display window automatically on launch</span>
-            </label>
-            <label class="check">
-              <input
-                type="checkbox"
                 checked={draft.alwaysOnTop}
                 onchange={(e) => touch({ alwaysOnTop: e.currentTarget.checked })}
               />
               <span>Keep display windows always on top</span>
             </label>
+            <p class="warn-note">
+              Screens are never opened automatically — choose them under
+              <strong>Screens</strong>.
+            </p>
           </div>
         {:else if view === "defaults"}
           <div class="form-wrap">
@@ -448,14 +444,41 @@
           </div>
         {:else if view === "displays"}
           <div class="form-wrap">
-            {#if displays.length === 0}
-              <p class="empty-note">No display windows open.</p>
-            {:else}
+            <p class="empty-note">
+              Every screen starts off. Switch on only the ones on stage — verses
+              are sent to all of them.
+            </p>
+
+            <div class="monitor-grid">
+              {#each monitors as mon (mon.id)}
+                <label class="monitor-card" class:on={mon.open}>
+                  <span class="monitor-text">
+                    <strong>{mon.name}</strong>
+                    <span class="monitor-meta">
+                      {mon.width}×{mon.height}
+                      {#if mon.isPrimary}<em>primary</em>{/if}
+                      {#if mon.isBuiltin}<em>built-in</em>{/if}
+                    </span>
+                  </span>
+                  <input
+                    class="switch"
+                    type="checkbox"
+                    checked={mon.open}
+                    onchange={(e) => onToggleMonitor?.(mon.id, e.currentTarget.checked)}
+                    aria-label="Show verses on {mon.name}"
+                  />
+                </label>
+              {:else}
+                <p class="empty-note">No monitors detected.</p>
+              {/each}
+            </div>
+
+            {#if displays.length > 0}
               <ul class="display-list">
                 {#each displays as d (d.label)}
                   <li>
                     <span class="dot"></span>
-                    <strong>{d.label}</strong>
+                    <strong>{d.monitor ?? d.label}</strong>
                     <span class="mode">{d.mode}</span>
                     <button
                       class="ghost"
@@ -466,25 +489,6 @@
                 {/each}
               </ul>
             {/if}
-
-            <button
-              class="open-btn"
-              disabled={displays.length > 0}
-              onclick={() => onOpenDisplay?.()}
-            >
-              {displays.length > 0 ? "Display already open" : "Open display window"}
-            </button>
-
-            <div class="monitors-mini">
-              <span class="label">Detected monitors</span>
-              {#each monitors as mon (mon.name)}
-                <div class="monitor-row">
-                  <strong>{mon.name}</strong>
-                  <span>{mon.width}×{mon.height}</span>
-                  {#if mon.isPrimary}<em>primary</em>{/if}
-                </div>
-              {/each}
-            </div>
 
             <div class="web-display">
               <span class="label">Browser display</span>
@@ -826,54 +830,85 @@
     text-align: center;
   }
 
-  .open-btn {
-    padding: 10px 18px;
-    background: #5b8cff;
-    border: none;
-    border-radius: 8px;
-    color: #fff;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background 0.12s;
-  }
-  .open-btn:hover:not(:disabled) { background: #4a7bf0; }
-  .open-btn:disabled {
-    background: #d1d5db;
-    color: #9ca3af;
-    cursor: not-allowed;
+  .monitor-grid {
+    display: grid;
+    gap: 10px;
   }
 
-  .monitors-mini {
-    margin-top: 22px;
-    padding-top: 16px;
-    border-top: 1px dashed #e5e7eb;
-  }
-  .monitors-mini .label {
-    display: block;
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #9ca3af;
-    margin-bottom: 8px;
-  }
-  .monitor-row {
+  .monitor-card {
     display: flex;
-    gap: 10px;
-    align-items: baseline;
-    padding: 4px 0;
-    font-size: 12px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 14px;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    background: #fff;
+    cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
   }
-  .monitor-row strong { font-weight: 500; }
-  .monitor-row span { color: #6b7280; }
-  .monitor-row em {
+  .monitor-card.on {
+    border-color: #5b8cff;
+    background: #f2f6ff;
+  }
+
+  .monitor-text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+  .monitor-text strong {
+    font-size: 13px;
+    font-weight: 600;
+    color: #111827;
+  }
+  .monitor-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    font-size: 11px;
+    color: #6b7280;
+  }
+  .monitor-meta em {
     font-style: normal;
     font-size: 10px;
     padding: 1px 6px;
     background: #e5e7eb;
     color: #374151;
     border-radius: 4px;
+  }
+
+  /* Rounded pill switch, drawn from a checkbox so it stays accessible. */
+  .switch {
+    appearance: none;
+    flex: none;
+    width: 40px;
+    height: 23px;
+    border-radius: 999px;
+    background: #d1d5db;
+    position: relative;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform 0.15s;
+  }
+  .switch:checked { background: #5b8cff; }
+  .switch:checked::after { transform: translateX(17px); }
+  .switch:focus-visible {
+    outline: 2px solid #5b8cff;
+    outline-offset: 2px;
   }
 
   .web-display {

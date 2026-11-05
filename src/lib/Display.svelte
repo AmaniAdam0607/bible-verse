@@ -62,30 +62,30 @@
   });
 </script>
 
-{#if template}
-  <div class="stage" class:hidden={blanked}>
-    {#if blanked}
-      <!-- intentionally empty: black for cutoff -->
-    {:else if payload}
-      <VerseRenderer {payload} {template} {assets} />
-    {:else}
-      <div
-        class="idle"
-        style:--bg={template.background}
-        style:--fg={template.foreground}
-        style:--ref-color={template.referenceColor}
-        style:--font-family={template.fontFamily}
-      >
-        {#if settings.showBranding}
-          <h1>{settings.churchName}</h1>
-        {:else}
-          <h1>BibleShow</h1>
-        {/if}
-        <p>{settings.idleMessage}</p>
-      </div>
-    {/if}
-  </div>
-{/if}
+<!-- The stage is always painted dark, so a display window can never flash
+     white while its first template is still on the way. -->
+<div class="stage" class:hidden={blanked}>
+  {#if blanked}
+    <!-- intentionally empty: black for cutoff -->
+  {:else if payload && template}
+    <VerseRenderer {payload} {template} {assets} />
+  {:else if template}
+    <div
+      class="idle"
+      style:--bg={template.background}
+      style:--fg={template.foreground}
+      style:--ref-color={template.referenceColor}
+      style:--font-family={template.fontFamily}
+    >
+      {#if settings.showBranding}
+        <h1>{settings.churchName}</h1>
+      {:else}
+        <h1>BibleShow</h1>
+      {/if}
+      <p>{settings.idleMessage}</p>
+    </div>
+  {/if}
+</div>
 
 <style>
   .stage {
