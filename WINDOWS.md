@@ -8,17 +8,21 @@ Open **PowerShell** in the project folder:
 
 ```powershell
 bun install
-bunx tauri build --bundles msi
+bun run bundle
 ```
 
 The Bible database is bundled automatically (see step 3), so the resulting MSI
 is fully self-contained — no extra files to copy.
 
-The installer appears in:
+The installer is dropped in the **project root** as
+`anotes_<version>_x64_en-US.msi`, ready to attach to an email: the script
+removes older installers from the root, clears the read-only flag and the
+"downloaded from the internet" marker, grants every local user read access
+(section 6), and prints the file's size and SHA-256 so the recipient can
+check their copy with `Get-FileHash`. If it reports more than 25 MB, Gmail and
+Outlook will send it as a Drive/OneDrive link instead of an attachment.
 
-```
-src-tauri\target\release\bundle\msi\
-```
+(The raw build output is still in `src-tauri\target\release\bundle\msi\`.)
 
 ---
 

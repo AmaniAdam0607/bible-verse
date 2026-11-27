@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="bv">
+  <title>bv</title>
+  <!--
+    The source for the app icon. Same family as rafiki-learn's: a full-bleed dark ground (the platform
+    rounds the corners), cream for the main form, one blue accent. The letters are drawn as strokes, not
+    set in a font, so the icon renders identically on any machine.
+
+    Regenerate every platform's icons from it with:
+
+      rsvg-convert -w 1024 -h 1024 src-tauri/icons/source.svg -o /tmp/bv-icon.png
+      bun run tauri icon /tmp/bv-icon.png
+  -->
+  <rect width="64" height="64" fill="#1b1d1d" />
+  <g fill="none" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- b -->
+    <line x1="12.5" y1="14" x2="12.5" y2="48.5" stroke="#fdfdfc" />
+    <rect x="12.5" y="29" width="17" height="19.5" rx="9.75" stroke="#fdfdfc" />
+    <!-- v -->
+    <polyline points="37.5,29.5 44.75,48.5 52,29.5" stroke="#7fb0e6" />
+  </g>
+</svg>
