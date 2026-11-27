@@ -301,7 +301,7 @@
               spellcheck="false"
               readonly={draft.builtin}
               bind:this={codeEl}
-              placeholder={"<style>…</style>\n<div class=\"wrap\">…</div>\n<script>function render(verse) { … }</script>"}
+              placeholder={"\x3Cstyle>…\x3C/style>\n<div class=\"wrap\">…</div>\n\x3Cscript>function render(verse) { … }\x3C/script>"}
               value={draft.code ?? ""}
               oninput={(e) => touch({ code: e.currentTarget.value })}
             ></textarea>
